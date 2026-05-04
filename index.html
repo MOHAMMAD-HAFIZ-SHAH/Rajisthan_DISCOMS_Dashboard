@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rajasthan DISCOM · Power Loss Map</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:        #f0f2f7;
+  --surface:   #ffffff;
+  --card:      #f7f8fc;
+  --card2:     #eef0f6;
+  --border:    #d4d9e8;
+  --border2:   #b8c0d6;
+  --text:      #2a3148;
+  --text-dim:  #5a6480;
+  --text-faint:#98a0b8;
+
+  --avvnl:     #1a6fc4;
+  --jdvvnl:    #c05f0a;
+  --jvvnl:     #7040b8;
+
+  --ok:        #1e9c62;
+  --good:      #4f8f28;
+  --mod:       #a07a10;
+  --elevated:  #b85520;
+  --high:      #c02828;
+  --crit:      #8a1010;
+
+  --accent:    #1a6fc4;
+  --gold:      #a07a10;
+  --dark:      #1a1e2e;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+
+body {
+  font-family: 'Outfit', sans-serif;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── HEADER ──────────────────────────────────────────────── */
+.header {
+  flex-shrink: 0;
+  height: 52px;
+  background: var(--dark);
+  border-bottom: 2px solid #2e3650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  gap: 16px;
+  position: relative;
+  z-index: 100;
+}
+
+.header-left { display: flex; align-items: center; gap: 10px; }
+
+.header-logomark {
+  width: 30px; height: 30px;
+  border: 1px solid #3a4568;
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  background: #232843;
+  flex-shrink: 0;
+}
+
+.h-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8edf5;
+  letter-spacing: 0.2px;
+  line-height: 1;
+}
+.h-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  color: #6a7898;
+  margin-top: 3px;
+  letter-spacing: 0.3px;
+}
+
+.header-right { display: flex; align-items: center; gap: 6px; }
+.discom-badge {
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; font-weight: 500;
+  letter-spacing: 0.4px;
+  border: 1px solid;
+}
+.db-avvnl  { color: #60aaff;  border-color: rgba(96,170,255,0.3);  background: rgba(96,170,255,0.1); }
+.db-jdvvnl { color: #ffaa60;  border-color: rgba(255,170,96,0.3);  background: rgba(255,170,96,0.1); }
+.db-jvvnl  { color: #c090ff;  border-color: rgba(192,144,255,0.3); background: rgba(192,144,255,0.1); }
+
+.db-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+
+/* ─── LAYOUT ──────────────────────────────────────────────── */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 258px 1fr 248px;
+  min-height: 0;
+}
+
+/* ─── SIDEBARS ─────────────────────────────────────────────── */
+.sidebar, .info-panel {
+  background: var(--surface);
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sidebar   { border-right: 1.5px solid var(--border2); box-shadow: 2px 0 8px rgba(0,0,0,0.06); }
+.info-panel { border-left: 1.5px solid var(--border2); box-shadow: -2px 0 8px rgba(0,0,0,0.06); }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--card2); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+.sec-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 1.4px;
+  color: var(--text-faint);
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--border);
+}
+
+/* ─── KPI CARDS ──────────────────────────────────────────── */
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.kpi-card {
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  padding: 11px 12px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+  border-color: #cbd5e1;
+}
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0; width: 3px;
+  border-radius: 6px 0 0 6px;
+}
+.kpi-card.c-red::before    { background: linear-gradient(180deg, #ef4444, #f87171); }
+.kpi-card.c-amber::before  { background: linear-gradient(180deg, #f59e0b, #fbbf24); }
+.kpi-card.c-green::before  { background: linear-gradient(180deg, #10b981, #34d399); }
+.kpi-card.c-blue::before   { background: linear-gradient(180deg, #6366f1, #818cf8); }
+
+.kpi-icon { margin-bottom: 6px; opacity: 0.6; }
+.kpi-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+.kpi-card.c-red   .kpi-val { color: #ef4444; }
+.kpi-card.c-amber .kpi-val { color: #d97706; }
+.kpi-card.c-green .kpi-val { color: #059669; }
+.kpi-card.c-blue  .kpi-val { color: #4f46e5; }
+
+.kpi-label {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 6px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+/* ─── FILTER BUTTONS ─────────────────────────────────────── */
+.filter-row { display: flex; gap: 5px; flex-wrap: wrap; }
+.fbtn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: 8px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.fbtn:hover {
+  color: #6366f1;
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  box-shadow: 0 2px 8px rgba(99,102,241,0.1);
+}
+.fbtn.active {
+  color: #ffffff;
+  border-color: #6366f1;
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
+  box-shadow: 0 4px 12px rgba(99,102,241,0.25);
+}
+
+/* ─── LEGEND ─────────────────────────────────────────────── */
+.legend-item { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; }
+.l-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.l-label {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+.l-range {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  color: #94a3b8;
+  font-weight: 500;
+  margin-left: auto;
+}
+
+/* ─── ALERT ITEMS ────────────────────────────────────────── */
+.alert-item {
+  background: #ffffff;
+  border: 1.5px solid #fecaca;
+  border-left: 3px solid #ef4444;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.alert-item:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  box-shadow: 0 4px 12px rgba(239,68,68,0.08);
+  transform: translateX(4px);
+}
+.alert-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+}
+.alert-dis {
+  font-size: 9.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.alert-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ef4444;
+  background: rgba(239,68,68,0.08);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+/* ─── MAP ────────────────────────────────────────────────── */
+.map-area {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  margin: 8px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+}
+#map { width: 100%; height: 100%; border-radius: 16px; }
+
+.leaflet-container { background: #f8f9fc !important; font-family: 'Outfit', sans-serif; }
+
+/* Zoom controls - Modern */
+.leaflet-control-zoom a {
+  background: #ffffff !important;
+  color: #64748b !important;
+  border-color: #e2e8f0 !important;
+  font-weight: 700 !important;
+  transition: all 0.2s;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06) !important;
+}
+.leaflet-control-zoom a:hover {
+  color: #6366f1 !important;
+  background: #eef2ff !important;
+  border-color: #c7d2fe !important;
+}
+.leaflet-control-zoom {
+  border: 1.5px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important;
+}
+
+/* ─── MARKERS ────────────────────────────────────────────── */
+.dm {
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  cursor: pointer;
+  position: relative;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12), 0 0 0 2px rgba(255,255,255,0.9), 0 4px 16px rgba(0,0,0,0.08);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.dm:hover {
+  transform: scale(1.12);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.18), 0 0 0 3px rgba(255,255,255,0.95), 0 8px 24px rgba(0,0,0,0.12);
+  z-index: 9999 !important;
+}
+.dm-name {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  color: rgba(255,255,255,0.95);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  width: 90%; text-align: center; line-height: 1;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+.dm-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+  text-align: center; line-height: 1; margin-top: 1px;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+}
+.dm-selected {
+  box-shadow: 0 0 0 3px #f59e0b, 0 0 20px rgba(245,158,11,0.3), 0 4px 12px rgba(0,0,0,0.15) !important;
+}
+
+@keyframes pulse-out {
+  0%   { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+.pulse-wrap { position: absolute; inset: 0; pointer-events: none; border-radius: 50%; }
+.p-ring {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  border: 2px solid #ef4444;
+  animation: pulse-out 2.4s ease-out infinite;
+}
+.p-ring.d2 { animation-delay: 1.2s; }
+
+/* ─── TOOLTIP ────────────────────────────────────────────── */
+.leaflet-tooltip.dtip {
+  background: rgba(255, 255, 255, 0.98);
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04);
+  backdrop-filter: blur(20px);
+  color: var(--text);
+  font-family: 'Outfit', sans-serif;
+  min-width: 172px;
+  pointer-events: none;
+}
+.leaflet-tooltip.dtip::before { display: none; }
+.dtip-name  { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 2px; }
+.dtip-dis   { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; color: #94a3b8; margin-bottom: 9px; letter-spacing: 0.5px; }
+.dtip-row   { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 2px 0; }
+
+/* Detail panel - Modern card */
+.detail-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.det-name {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.det-discom {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: #94a3b8;
+  letter-spacing: 0.5px;
+}
+
+/* Status chips - Soft modern */
+.status-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 8px;
+  letter-spacing: 0.5px;
+  display: inline-block;
+  margin: 8px 0;
+}
+.sc-ok   { color: #059669; border: 1px solid rgba(5,150,105,0.3); background: rgba(5,150,105,0.06); }
+.sc-good { color: #16a34a; border: 1px solid rgba(22,163,74,0.3); background: rgba(22,163,74,0.06); }
+.sc-mod  { color: #d97706; border: 1px solid rgba(217,119,6,0.3); background: rgba(217,119,6,0.06); }
+.sc-high { color: #ea580c; border: 1px solid rgba(234,88,12,0.3); background: rgba(234,88,12,0.06); }
+.sc-crit { color: #dc2626; border: 1px solid rgba(220,38,38,0.3); background: rgba(220,38,38,0.06); }
+.sc-na   { color: #94a3b8; border: 1px solid #e2e8f0; background: #f8f9fc; }
+
+/* Metric rows - Clean */
+.mrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.mrow-lbl {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mrow-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mrow-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+.mrow-bar {
+  width: 56px;
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.mrow-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+/* Notice boxes - Soft */
+.notice {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notice.warn {
+  background: #fef2f2;
+  border: 1.5px solid #fecaca;
+  color: #dc2626;
+}
+.notice.good {
+  background: #f0fdf4;
+  border: 1.5px solid #bbf7d0;
+  color: #16a34a;
+}
+
+/* Chart card - Modern */
+.chart-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+
+/* Top 5 items - Modern */
+.t5-item {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.t5-item:hover {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  box-shadow: 0 4px 12px rgba(99,102,241,0.08);
+  transform: translateX(4px);
+}
+.t5-header { display: flex; justify-content: space-between; align-items: center; }
+.t5-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+}
+.t5-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.t5-bar {
+  height: 4px;
+  background: #e2e8f0;
+  border-radius: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.t5-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+/* Attribution - Minimal */
+.leaflet-control-attribution {
+  background: rgba(255,255,255,0.95) !important;
+  color: #94a3b8 !important;
+  font-size: 8px !important;
+  border-top: 1px solid #e2e8f0;
+}
+</style>
+<base target="_blank">
+</head>
+<body>
+
+<!-- ── INLINE SVG SPRITE ── -->
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ico-bolt" viewBox="0 0 16 16">
+    <path d="M9.5 1.5 L4 9h5l-2.5 5.5 7.5-8H9L11.5 1.5Z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ico-warn" viewBox="0 0 16 16">
+    <path d="M8 2 L14.5 13.5 H1.5 Z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/>
+    <line x1="8" y1="6.5" x2="8" y2="9.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="8" cy="11.5" r="0.7" fill="currentColor"/>
+  </symbol>
+  <symbol id="ico-check" viewBox="0 0 16 16">
+    <polyline points="3,8.5 6.5,12 13,4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ico-circle-grid" viewBox="0 0 16 16">
+    <circle cx="4" cy="4" r="1.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <circle cx="12" cy="4" r="1.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <circle cx="4" cy="12" r="1.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <circle cx="12" cy="12" r="1.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+  </symbol>
+  <symbol id="ico-avg" viewBox="0 0 16 16">
+    <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="2 1.5"/>
+    <polyline points="5,4.5 8,11.5 11,4.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ico-low" viewBox="0 0 16 16">
+    <polyline points="3,10 7,5 10,8.5 13,4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="11,4 13,4 13,6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ico-count" viewBox="0 0 16 16">
+    <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.1" fill="none"/>
+  </symbol>
+  <symbol id="ico-map-pin" viewBox="0 0 16 16">
+    <path d="M8 1.5 C5.5 1.5 3.5 3.5 3.5 6 C3.5 9.5 8 14.5 8 14.5 C8 14.5 12.5 9.5 12.5 6 C12.5 3.5 10.5 1.5 8 1.5 Z" stroke="currentColor" stroke-width="1.2" fill="none"/>
+    <circle cx="8" cy="6" r="1.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+  </symbol>
+  <symbol id="ico-zap-alert" viewBox="0 0 16 16">
+    <path d="M9.5 1.5 L4 8.5h4.5l-2 6 7-8H5.5Z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ico-atc" viewBox="0 0 16 16">
+    <polyline points="1.5,11.5 5,6 7.5,9 10,4.5 14.5,7" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="1.5" y1="13.5" x2="14.5" y2="13.5" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ico-td" viewBox="0 0 16 16">
+    <path d="M3 3 H13 V10 H3 Z" stroke="currentColor" stroke-width="1.1" fill="none" rx="1"/>
+    <line x1="8" y1="10" x2="8" y2="13" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    <line x1="5.5" y1="13" x2="10.5" y2="13" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="5,6.5 7.5,5 10.5,7.5" stroke="currentColor" stroke-width="1" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ico-discom" viewBox="0 0 16 16">
+    <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+    <line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="0.9"/>
+    <path d="M2.5 8 Q5 5.5 8 8 Q11 10.5 13.5 8" stroke="currentColor" stroke-width="0.9" fill="none"/>
+    <line x1="2.5" y1="8" x2="13.5" y2="8" stroke="currentColor" stroke-width="0.9"/>
+  </symbol>
+  <symbol id="ico-coords" viewBox="0 0 16 16">
+    <line x1="8" y1="1" x2="8" y2="15" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+    <line x1="1" y1="8" x2="15" y2="8" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+    <circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+  </symbol>
+</svg>
+
+<div class="header">
+  <div class="header-left">
+    <div class="header-logomark">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <use href="#ico-bolt" color="#60aaff"/>
+      </svg>
+    </div>
+    <div class="h-title-wrap">
+      <div class="h-title">Rajasthan DISCOM &mdash; Power Loss Map</div>
+      <div class="h-sub">T&amp;D and AT&amp;C Loss Analysis &middot; FY2023&ndash;25 &middot; Circle Level</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="discom-badge db-avvnl"><span class="db-dot" style="background:#60aaff"></span>AVVNL</span>
+    <span class="discom-badge db-jdvvnl"><span class="db-dot" style="background:#ffaa60"></span>JDVVNL</span>
+    <span class="discom-badge db-jvvnl"><span class="db-dot" style="background:#c090ff"></span>JVVNL</span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- LEFT SIDEBAR -->
+  <div class="sidebar">
+
+    <div>
+      <div class="sec-label">Overview</div>
+      <div class="kpi-grid">
+        <div class="kpi-card c-red">
+          <div class="kpi-icon"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-warn" color="#c02828"/></svg></div>
+          <div class="kpi-val">37.8%</div>
+          <div class="kpi-label">Highest AT&C<br>Bikaner</div>
+        </div>
+        <div class="kpi-card c-amber">
+          <div class="kpi-icon"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-avg" color="#a07a10"/></svg></div>
+          <div class="kpi-val">14.9%</div>
+          <div class="kpi-label">Average AT&C<br>All DISCOMs</div>
+        </div>
+        <div class="kpi-card c-green">
+          <div class="kpi-icon"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-low" color="#1e9c62"/></svg></div>
+          <div class="kpi-val">2.4%</div>
+          <div class="kpi-label">Lowest Loss<br>Shahpura</div>
+        </div>
+        <div class="kpi-card c-blue">
+          <div class="kpi-icon"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-count" color="#1a6fc4"/></svg></div>
+          <div class="kpi-val">29</div>
+          <div class="kpi-label">Circles<br>Mapped</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-label">Filter by DISCOM</div>
+      <div class="filter-row">
+        <button class="fbtn active" data-filter="all">All</button>
+        <button class="fbtn" data-filter="AVVNL">AVVNL</button>
+        <button class="fbtn" data-filter="JDVVNL">JDVVNL</button>
+        <button class="fbtn" data-filter="JVVNL">JVVNL</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-label">AT&C Loss Scale</div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--ok)"></div>   <span class="l-label">Excellent</span><span class="l-range">&lt; 5%</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--good)"></div> <span class="l-label">Good</span><span class="l-range">5 – 10%</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--mod)"></div>  <span class="l-label">Moderate</span><span class="l-range">10 – 15%</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--elevated)"></div><span class="l-label">Elevated</span><span class="l-range">15 – 20%</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--high)"></div> <span class="l-label">High</span><span class="l-range">20 – 30%</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--crit)"></div> <span class="l-label">Critical</span><span class="l-range">&gt; 30%</span></div>
+    </div>
+
+    <div>
+      <div class="sec-label">DISCOM Coverage</div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--avvnl)"></div>  <span class="l-label">AVVNL &mdash; Ajmer</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--jdvvnl)"></div> <span class="l-label">JDVVNL &mdash; Jodhpur</span></div>
+      <div class="legend-item"><div class="l-swatch" style="background:var(--jvvnl)"></div>  <span class="l-label">JVVNL &mdash; Jaipur</span></div>
+    </div>
+
+    <div>
+      <div class="sec-label">High-Loss Circles &mdash; AT&C above 20%</div>
+      <div id="alert-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+    </div>
+
+  </div>
+
+  <!-- MAP -->
+  <div class="map-area">
+    <div id="map"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="info-panel">
+
+    <div>
+      <div class="sec-label">Circle Detail</div>
+      <div class="detail-card" id="detail-panel">
+        <div class="det-empty">
+          <svg width="22" height="22" viewBox="0 0 16 16" fill="none" style="margin:0 auto 8px;display:block;opacity:0.3">
+            <use href="#ico-map-pin" color="#2a3148"/>
+          </svg>
+          Select a circle on the map
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="sec-label" style="margin-bottom:0">AT&C Loss &mdash; All Circles</div>
+      <div id="mini-bars"></div>
+    </div>
+
+    <div>
+      <div class="sec-label">Top 5 High-Risk Circles</div>
+      <div id="top5-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const circleData = [
+  { name:"Ajmer",          discom:"AVVNL",  td:4.92,  atc:5.33,  lat:26.4499, lon:74.6399 },
+  { name:"Beawar",         discom:"AVVNL",  td:4.46,  atc:4.46,  lat:26.1013, lon:74.3218 },
+  { name:"Kekri",          discom:"AVVNL",  td:4.75,  atc:5.12,  lat:25.9735, lon:75.1543 },
+  { name:"Bhilwara",       discom:"AVVNL",  td:2.77,  atc:2.99,  lat:25.3469, lon:74.6366 },
+  { name:"Shahpura",       discom:"AVVNL",  td:2.41,  atc:2.81,  lat:25.6285, lon:74.9355 },
+  { name:"Nagaur",         discom:"AVVNL",  td:22.07, atc:22.38, lat:27.2030, lon:73.7350 },
+  { name:"Deedwana",       discom:"AVVNL",  td:16.74, atc:16.40, lat:27.7948, lon:74.5767 },
+  { name:"Udaipur",        discom:"AVVNL",  td:5.50,  atc:5.42,  lat:24.5854, lon:73.7125 },
+  { name:"Salumber",       discom:"AVVNL",  td:-3.25, atc:-3.39, lat:24.0800, lon:74.0000 },
+  { name:"Rajsamand",      discom:"AVVNL",  td:1.42,  atc:null,  lat:25.0700, lon:73.8800 },
+  { name:"Chittorgarh",    discom:"AVVNL",  td:6.04,  atc:5.86,  lat:24.8887, lon:74.6269 },
+  { name:"Pratapgarh",     discom:"AVVNL",  td:8.87,  atc:8.63,  lat:24.0333, lon:74.7789 },
+  { name:"Banswara",       discom:"AVVNL",  td:9.68,  atc:9.86,  lat:23.5467, lon:74.4419 },
+  { name:"Dungarpur",      discom:"AVVNL",  td:5.91,  atc:5.64,  lat:23.8440, lon:73.7150 },
+  { name:"Jhunjhunu",      discom:"AVVNL",  td:5.06,  atc:4.98,  lat:28.1289, lon:75.3982 },
+  { name:"Sikar",          discom:"AVVNL",  td:5.15,  atc:5.08,  lat:27.6094, lon:75.1397 },
+  { name:"Neemkathana",    discom:"AVVNL",  td:9.43,  atc:9.04,  lat:27.7399, lon:75.8000 },
+  { name:"Jalore",         discom:"JDVVNL", td:13.18, atc:12.93, lat:25.3457, lon:72.6182 },
+  { name:"Jaisalmer",      discom:"JDVVNL", td:21.86, atc:21.78, lat:26.9157, lon:70.9083 },
+  { name:"Barmer",         discom:"JDVVNL", td:23.53, atc:23.00, lat:25.7521, lon:71.3967 },
+  { name:"Jodhpur DC",     discom:"JDVVNL", td:36.65, atc:36.42, lat:26.3800, lon:73.0500 },
+  { name:"Jodhpur CC",     discom:"JDVVNL", td:12.17, atc:12.36, lat:26.2389, lon:73.0243 },
+  { name:"Pali",           discom:"JDVVNL", td:9.03,  atc:8.91,  lat:25.7711, lon:73.3234 },
+  { name:"Sirohi",         discom:"JDVVNL", td:8.44,  atc:8.36,  lat:24.8850, lon:72.8630 },
+  { name:"Bikaner",        discom:"JDVVNL", td:38.02, atc:37.81, lat:28.0229, lon:73.3119 },
+  { name:"Churu",          discom:"JDVVNL", td:15.64, atc:15.47, lat:28.2977, lon:74.9588 },
+  { name:"Hanumangarh",    discom:"JDVVNL", td:10.00, atc:24.63, lat:29.5839, lon:74.3292 },
+  { name:"Sri Ganganagar", discom:"JDVVNL", td:10.00, atc:18.95, lat:29.9082, lon:73.8825 },
+  { name:"Jaipur North",   discom:"JVVNL",  td:14.10, atc:null,  lat:27.0238, lon:75.8024 },
+  { name:"Jaipur South",   discom:"JVVNL",  td:12.50, atc:null,  lat:26.7000, lon:75.7000 },
+  { name:"Alwar",          discom:"JVVNL",  td:13.00, atc:null,  lat:27.5530, lon:76.6346 },
+  { name:"Bharatpur",      discom:"JVVNL",  td:11.50, atc:null,  lat:27.2152, lon:77.5030 },
+  { name:"Kota",           discom:"JVVNL",  td:9.80,  atc:null,  lat:25.2138, lon:75.8648 },
+  { name:"Sawai Madhopur", discom:"JVVNL",  td:11.00, atc:null,  lat:26.0139, lon:76.3522 },
+  { name:"Bundi",          discom:"JVVNL",  td:8.50,  atc:null,  lat:25.4383, lon:75.6480 },
+  { name:"Dausa",          discom:"JVVNL",  td:12.30, atc:null,  lat:26.8850, lon:76.3347 },
+  { name:"Tonk",           discom:"JVVNL",  td:10.50, atc:null,  lat:26.1688, lon:75.7898 },
+];
+
+const DCOL = { AVVNL:'#1a6fc4', JDVVNL:'#c05f0a', JVVNL:'#7040b8' };
+
+function lossColor(v) {
+  if (v === null) return '#bcc5d8';
+  if (v < 0)  return '#0ea5e9';
+  if (v < 5)  return '#16a06a';
+  if (v < 10) return '#4f8f28';
+  if (v < 15) return '#a07a10';
+  if (v < 20) return '#b85520';
+  if (v < 30) return '#c02828';
+  return '#8a1010';
+}
+function lossBright(v) {
+  if (v === null) return '#5a6480';
+  if (v < 0)  return '#0369a1';
+  if (v < 5)  return '#1e9c62';
+  if (v < 10) return '#4f8f28';
+  if (v < 15) return '#a07a10';
+  if (v < 20) return '#b85520';
+  if (v < 30) return '#c02828';
+  return '#8a1010';
+}
+function lossLabel(v) {
+  if (v === null) return 'No AT&C data';
+  if (v < 0)  return 'Negative';
+  if (v < 5)  return 'Excellent';
+  if (v < 10) return 'Good';
+  if (v < 15) return 'Moderate';
+  if (v < 20) return 'Elevated';
+  if (v < 30) return 'High';
+  return 'Critical';
+}
+function chipCls(v) {
+  if (v === null) return 'sc-na';
+  if (v < 5)  return 'sc-ok';
+  if (v < 10) return 'sc-good';
+  if (v < 15) return 'sc-mod';
+  if (v < 20) return 'sc-high';
+  return 'sc-crit';
+}
+
+// ── MAP ───────────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [26.4, 73.8],
+  zoom: 7,
+  zoomControl: true,
+  maxBounds: [[20.5, 66.5], [32.5, 80.5]],
+  maxBoundsViscosity: 0.7,
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  subdomains: 'abcd',
+  maxZoom: 19
+}).addTo(map);
+
+// ── GEOJSON BORDERS ───────────────────────────────────────────────────────────
+const geojsonUrl = "https://raw.githubusercontent.com/shuklaneerajdev/IndiaStateTopojsonFiles/master/Rajasthan.geojson";
+
+fetch(geojsonUrl)
+  .then(response => response.json())
+  .then(data => {
+    // District borders (visible but lighter than state border)
+    L.geoJSON(data, {
+      style: {
+        color: "#94a3b8",
+        weight: 0.8,
+        fillOpacity: 0.05,
+        fillColor: "#f8fafc"
+      },
+      interactive: false
+    }).addTo(map);
+
+    // State border (thick - using a single outline for the whole state)
+    const stateOutline = {
+      "type": "Feature",
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": data.features.map(f => f.geometry.coordinates).flat(1)
+      }
+    };
+    
+    L.geoJSON(data, {
+      style: function(feature) {
+        return {
+          color: "#1e293b",
+          weight: 2.5,
+          fillOpacity: 0,
+          // This ensures only the outer boundary of the collection is drawn if possible, 
+          // but since we want a clean state outline, we'll use a more robust approach:
+          // Leaflet draws every feature's border. To get ONLY the outer border, 
+          // we usually need a merged geometry.
+        };
+      },
+      interactive: false
+    });
+    
+    // Better approach: Use the district data for thin lines, 
+    // and a separate simplified state-only GeoJSON for the thick outline.
+    const stateBoundaryUrl = "https://raw.githubusercontent.com/geohacker/india/master/state/india_state.geojson";
+    fetch(stateBoundaryUrl)
+      .then(res => res.json())
+      .then(statesData => {
+        const rajasthan = statesData.features.find(f => f.properties.NAME_1 === "Rajasthan");
+        if (rajasthan) {
+          L.geoJSON(rajasthan, {
+            style: {
+              color: "#1e293b",
+              weight: 3,
+              fillOpacity: 0
+            },
+            interactive: false
+          }).addTo(map);
+        }
+      });
+  })
+  .catch(err => console.error("Error loading GeoJSON:", err));
+
+// ── MARKERS ───────────────────────────────────────────────────────────────────
+let activeFilter = "all";
+let selectedMarker = null;
+const markerMap = {};
+
+function markerSize(v) {
+  return Math.max(29, Math.min(50, 27 + Math.abs(v ?? 8) * 0.52));
+}
+
+function markerHTML(c) {
+  const val  = c.atc ?? c.td;
+  const size = markerSize(val);
+  const bg   = lossColor(val);
+  const bc   = DCOL[c.discom];
+  const nm   = c.name.length > 8 ? c.name.slice(0, 7) + "…" : c.name;
+  const txt  = c.atc !== null ? c.atc.toFixed(1) + "%" : c.td.toFixed(1) + "%*";
+  const crit = c.atc !== null && c.atc >= 20;
+  const fs1  = size < 36 ? 5.2 : 6.2;
+  const fs2  = crit ? 7.5 : 6.8;
+
+  const pulse = crit
+    ? `<div class="pulse-wrap"><div class="p-ring"></div><div class="p-ring d2"></div></div>`
+    : "";
+
+  return `<div class="dm" style="width:${size}px;height:${size}px;background:${bg};border-color:${bc};border-width:2.5px">
+    ${pulse}
+    <span class="dm-name" style="font-size:${fs1}px">${nm}</span>
+    <span class="dm-val"  style="font-size:${fs2}px;color:#fff">${txt}</span>
+  </div>`;
+}
+
+function tooltipHTML(c) {
+  const val = c.atc ?? c.td;
+  const br  = lossBright(val);
+  const fw  = c.atc !== null ? Math.min(100, Math.max(0, Math.abs(c.atc) / 40 * 100)) : 0;
+  const region = c.discom === "AVVNL" ? "Ajmer Division" : c.discom === "JDVVNL" ? "Jodhpur Division" : "Jaipur Division";
+  return `
+    <div class="dtip-name">${c.name}</div>
+    <div class="dtip-dis">${c.discom} &middot; ${region}</div>
+    <div class="dtip-row"><span class="dtip-lbl">AT&amp;C Loss</span><span class="dtip-val" style="color:${br}">${c.atc !== null ? c.atc.toFixed(2) + "%" : "N/A"}</span></div>
+    <div class="dtip-row"><span class="dtip-lbl">T&amp;D Loss</span><span class="dtip-val">${c.td.toFixed(2)}%</span></div>
+    <div class="dtip-row"><span class="dtip-lbl">Status</span><span class="dtip-val" style="color:${br}">${lossLabel(c.atc)}</span></div>
+    <div class="mrow-bar" style="width:100%;margin-top:8px"><div class="mrow-fill" style="width:${fw}%;background:${br}"></div></div>`;
+}
+
+circleData.forEach(c => {
+  const val  = c.atc ?? c.td;
+  const size = markerSize(val);
+  const icon = L.divIcon({
+    className: "",
+    html: markerHTML(c),
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+  const mk = L.marker([c.lat, c.lon], { icon, zIndexOffset: (c.atc ?? 0) >= 30 ? 1000 : 0 })
+    .addTo(map)
+    .bindTooltip(tooltipHTML(c), { className: "dtip", offset: [size / 2 + 6, 0] });
+  mk.on("click", () => selectCircle(c, mk));
+  markerMap[c.name] = { marker: mk, circle: c };
+});
+
+function selectCircle(c, mk) {
+  if (selectedMarker) {
+    const el = selectedMarker.getElement();
+    if (el) el.querySelector(".dm").classList.remove("dm-selected");
+  }
+  selectedMarker = mk;
+  const el = mk.getElement();
+  if (el) el.querySelector(".dm").classList.add("dm-selected");
+  renderDetail(c);
+}
+
+function renderDetail(c) {
+  const val = c.atc ?? c.td;
+  const br  = lossBright(val);
+  const dc  = DCOL[c.discom];
+  const region = c.discom === "AVVNL" ? "Ajmer Division" : c.discom === "JDVVNL" ? "Jodhpur Division" : "Jaipur Division";
+  const atcStr = c.atc !== null ? c.atc.toFixed(2) + "%" : "N/A";
+  const fa = c.atc !== null ? Math.min(100, Math.max(0, Math.abs(c.atc) / 40 * 100)) : 0;
+  const ft = Math.min(100, Math.max(0, Math.abs(c.td) / 40 * 100));
+
+  let notice = "";
+  if (c.atc !== null && c.atc >= 20) {
+    notice = `<div class="notice warn">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-warn" color="#c02828"/></svg>
+      AT&amp;C exceeds 20% threshold. Priority intervention recommended.
+    </div>`;
+  } else if (c.atc !== null && c.atc < 5) {
+    notice = `<div class="notice good">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><use href="#ico-check" color="#1e9c62"/></svg>
+      Well-performing circle within efficient range.
+    </div>`;
+  }
+
+  document.getElementById("detail-panel").innerHTML = `
+    <div class="det-name">${c.name}</div>
+    <div class="det-discom" style="color:${dc}">${c.discom} &middot; ${region}</div>
+    <span class="status-chip ${chipCls(c.atc)}">${lossLabel(c.atc ?? c.td)}</span>
+    <div class="mrow">
+      <span class="mrow-lbl">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><use href="#ico-atc" color="#5a6480"/></svg>
+        AT&amp;C Loss
+      </span>
+      <div class="mrow-right">
+        <div class="mrow-bar"><div class="mrow-fill" style="width:${fa}%;background:${br}"></div></div>
+        <span class="mrow-val" style="color:${br}">${atcStr}</span>
+      </div>
+    </div>
+    <div class="mrow">
+      <span class="mrow-lbl">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><use href="#ico-td" color="#5a6480"/></svg>
+        T&amp;D Loss
+      </span>
+      <div class="mrow-right">
+        <div class="mrow-bar"><div class="mrow-fill" style="width:${ft}%;background:#1a6fc4"></div></div>
+        <span class="mrow-val" style="color:#1a6fc4">${c.td.toFixed(2)}%</span>
+      </div>
+    </div>
+    <div class="mrow">
+      <span class="mrow-lbl">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><use href="#ico-discom" color="#5a6480"/></svg>
+        DISCOM
+      </span>
+      <span class="mrow-val" style="color:${dc};font-size:11px">${c.discom}</span>
+    </div>
+    <div class="mrow">
+      <span class="mrow-lbl">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><use href="#ico-coords" color="#5a6480"/></svg>
+        Location
+      </span>
+      <span class="mrow-val" style="font-size:9.5px;color:#5a6480">${c.lat.toFixed(2)}&deg;N, ${c.lon.toFixed(2)}&deg;E</span>
+    </div>
+    ${notice}
+  `;
+}
+
+// ── FILTER ────────────────────────────────────────────────────────────────────
+document.querySelectorAll(".fbtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    activeFilter = btn.dataset.filter;
+    document.querySelectorAll(".fbtn").forEach(b => b.classList.toggle("active", b.dataset.filter === activeFilter));
+    Object.values(markerMap).forEach(({ marker, circle }) => {
+      const show = activeFilter === "all" || circle.discom === activeFilter;
+      const el = marker.getElement();
+      if (el) el.style.opacity = show ? "1" : "0.08";
+    });
+  });
+});
+
+// ── ALERT LIST ────────────────────────────────────────────────────────────────
+const alertList = document.getElementById("alert-list");
+circleData
+  .filter(c => c.atc !== null && c.atc >= 20)
+  .sort((a, b) => b.atc - a.atc)
+  .forEach(c => {
+    const item = document.createElement("div");
+    item.className = "alert-item";
+    item.innerHTML = `
+      <div class="alert-text">
+        <div class="alert-name">${c.name}</div>
+        <div class="alert-dis">${c.discom}</div>
+      </div>
+      <div class="alert-pct">${c.atc.toFixed(1)}%</div>
+    `;
+    item.onclick = () => {
+      map.setView([c.lat, c.lon], 9);
+      selectCircle(c, markerMap[c.name].marker);
+    };
+    alertList.appendChild(item);
+  });
+
+// ── TOP 5 LIST ────────────────────────────────────────────────────────────────
+const top5List = document.getElementById("top5-list");
+circleData
+  .filter(c => c.atc !== null)
+  .sort((a, b) => b.atc - a.atc)
+  .slice(0, 5)
+  .forEach(c => {
+    const item = document.createElement("div");
+    item.className = "t5-item";
+    const br = lossBright(c.atc);
+    const fw = Math.min(100, Math.max(0, c.atc / 40 * 100));
+    item.innerHTML = `
+      <div class="t5-header">
+        <span class="t5-name">${c.name}</span>
+        <span class="t5-val" style="color:${br}">${c.atc.toFixed(1)}%</span>
+      </div>
+      <div class="t5-bar"><div class="t5-fill" style="width:${fw}%;background:${br}"></div></div>
+    `;
+    item.onclick = () => {
+      map.setView([c.lat, c.lon], 9);
+      selectCircle(c, markerMap[c.name].marker);
+    };
+    top5List.appendChild(item);
+  });
+
+</script>
+</body>
+</html>
